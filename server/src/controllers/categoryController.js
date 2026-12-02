@@ -11,8 +11,8 @@ export default async function createCategory(req, res) {
             });
         };
 
-        const nameNormalized = name.trim().toLowerCase();
-        const duplicateCategory = await Category.findOne({ name: nameNormalized });
+        const normalizedName = name.trim().toLowerCase();
+        const duplicateCategory = await Category.findOne({ name: normalizedName });
 
         if (duplicateCategory) {
             return res.status(409).json({
@@ -22,7 +22,7 @@ export default async function createCategory(req, res) {
         };
 
         await Category.create({
-            name: nameNormalized,
+            name: normalizedName,
             description
         });
         return res.status(201).json({
