@@ -5,12 +5,15 @@ import StockTransaction from "../models/StockTransaction.js";
 export default async function createProduct(req, res) {
     try {
         const { name, sku, description, price, categoryId, minimumStockLevel } = req.body;
+
+
         if (!name || !sku || !price || !categoryId) {
             return res.status(400).json({
                 success: false,
                 message: "Product name, SKU, price & category are required"
             });
         };
+
         const existingCategory = await Category.findById(categoryId);
 
         if (!existingCategory) {
@@ -19,6 +22,7 @@ export default async function createProduct(req, res) {
                 message: "Category not found"
             });
         };
+
         const normalizedSku = sku.trim().toUpperCase();
         const duplicateProduct = await Product.findOne({ sku: normalizedSku });
 
@@ -55,7 +59,28 @@ export default async function createProduct(req, res) {
 
 export async function getAllProducts(req, res) {
     try {
-        const allProducts = await Product.find();
+        const { search, categoryId, lowStock } = req.query;
+        const filter = {};
+
+        if (search) {
+            filter.$or = [
+                { name: { $regex: search, $options: "i" } },
+                { sku: { $regex: search, $options: "i" } }
+            ];
+        };
+
+        if (categoryId) {
+            filter.categoryId = categoryId;
+        };
+
+        if (lowStock === "true") {
+            filter.$expr = {
+                $lte: ["$currentStock", "$minimumStockLevel"]
+            };
+        };
+
+        const allProducts = await Product.find(filter);
+
         return res.status(200).json({
             success: true,
             message: "Products fetched successfully",
@@ -209,6 +234,50 @@ export async function updateProduct(req, res) {
     }
     catch (error) {
         console.error("Error updating product:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
+
+export async function deleteProduct(req, res) {
+    try {
+        const { id } = req.params;
+        const existingProduct = await Product.findById(id);
+
+        if (!existingProduct) {
+            return res.status(404).json({
+                success: false,
+                message: "Product not found"
+            });
+        };
+
+        const existingTransaction = await StockTransaction.findOne({
+            productId: id
+        });
+
+        if (existingTransaction) {
+            existingProduct.isActive = false;
+            await existingProduct.save()
+            return res.status(200).json({
+                success: true,
+                message: "Product deactivated successfully"
+            });
+        };
+
+        const deletedProduct = await Product.findByIdAndDelete(
+            id
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Product deleted successfully",
+            product: deletedProduct
+        });
+    }
+    catch (error) {
+        console.error("Error deleting product:", error);
         return res.status(500).json({
             success: false,
             message: "Internal server error"

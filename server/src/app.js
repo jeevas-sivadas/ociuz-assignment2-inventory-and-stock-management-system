@@ -3,6 +3,7 @@ import cors from "cors";
 import authRouter from "./routes/authRoutes.js"
 import categoryRouter from './routes/categoryRoutes.js';
 import supplierRouter from './routes/supplierRoutes.js';
+import productRouter from './routes/productRoutes.js';
 
 const app = express();
 
@@ -11,6 +12,7 @@ app.use(cors());
 app.use("/api/auth", authRouter);
 app.use("/api/categories", categoryRouter);
 app.use("/api/suppliers", supplierRouter);
+app.use("/api/products", productRouter);
 
 app.get("/", (req, res) => {
     res.status(200).json({
