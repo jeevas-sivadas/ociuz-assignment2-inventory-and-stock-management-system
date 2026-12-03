@@ -31,7 +31,7 @@ export default async function createCategory(req, res) {
         });
     }
     catch (error) {
-        console.error("Error creating Category:", error);
+        console.error("Error creating category:", error);
         return res.status(500).json({
             success: false,
             message: "Internal server error"
@@ -43,7 +43,6 @@ export default async function createCategory(req, res) {
 export async function getAllCategories(req, res) {
     try {
         const allCategories = await Category.find();
-
         return res.status(200).json({
             success: true,
             message: "Categories fetched successfully",
@@ -51,7 +50,7 @@ export async function getAllCategories(req, res) {
         });
     }
     catch (error) {
-        console.error("Error fetching Categories:", error);
+        console.error("Error fetching categories:", error);
         return res.status(500).json({
             success: false,
             message: "Internal server error"
@@ -78,7 +77,7 @@ export async function getCategoryById(req, res) {
         });
     }
     catch (error) {
-        console.error("Error fetching Category:", error);
+        console.error("Error fetching category:", error);
         return res.status(500).json({
             success: false,
             message: "Internal server error"

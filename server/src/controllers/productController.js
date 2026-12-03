@@ -1,0 +1,217 @@
+import Category from "../models/Category.js";
+import Product from "../models/Product.js";
+import StockTransaction from "../models/StockTransaction.js";
+
+export default async function createProduct(req, res) {
+    try {
+        const { name, sku, description, price, categoryId, minimumStockLevel } = req.body;
+        if (!name || !sku || !price || !categoryId) {
+            return res.status(400).json({
+                success: false,
+                message: "Product name, SKU, price & category are required"
+            });
+        };
+        const existingCategory = await Category.findById(categoryId);
+
+        if (!existingCategory) {
+            return res.status(404).json({
+                success: false,
+                message: "Category not found"
+            });
+        };
+        const normalizedSku = sku.trim().toUpperCase();
+        const duplicateProduct = await Product.findOne({ sku: normalizedSku });
+
+        if (duplicateProduct) {
+            return res.status(409).json({
+                success: false,
+                message: "Product SKU already exists"
+            });
+        };
+
+        const newProduct = await Product.create({
+            name,
+            price,
+            categoryId,
+            minimumStockLevel,
+            sku: normalizedSku,
+            description
+        });
+
+        return res.status(201).json({
+            success: true,
+            message: "Product saved successfully",
+            product: newProduct
+        });
+    }
+    catch (error) {
+        console.error("Error creating product:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
+
+export async function getAllProducts(req, res) {
+    try {
+        const allProducts = await Product.find();
+        return res.status(200).json({
+            success: true,
+            message: "Products fetched successfully",
+            products: allProducts
+        });
+    }
+    catch (error) {
+        console.error("Error fetching products:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
+
+export async function getProductById(req, res) {
+    try {
+        const { id } = req.params;
+        const product = await Product.findById(id);
+
+        if (!product) {
+            return res.status(404).json({
+                success: false,
+                message: "Product not found"
+            });
+        };
+
+        return res.status(200).json({
+            success: true,
+            message: "Product fetched successfully",
+            product
+        });
+    }
+    catch (error) {
+        console.error("Error fetching product:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
+
+export async function updateProduct(req, res) {
+    try {
+        const { id } = req.params;
+        const { name, sku, description, price, categoryId, minimumStockLevel } = req.body;
+        const existingProduct = await Product.findById(id);
+
+        if (!existingProduct) {
+            return res.status(404).json({
+                success: false,
+                message: "Product not found"
+            });
+        };
+
+        const updateData = {};
+
+        if (name !== undefined) {
+            updateData.name = name.trim().toLowerCase();
+            if (updateData.name === "") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Product name cannot be empty"
+                });
+            };
+        };
+
+        if (sku !== undefined) {
+            updateData.sku = sku.trim().toUpperCase();
+            if (updateData.sku === "") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Product sku cannot be empty"
+                });
+            };
+        };
+
+        if (description !== undefined) {
+            updateData.description = description.trim();
+            if (updateData.description === "") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Product description cannot be empty"
+                });
+            };
+        };
+
+        if (price !== undefined) {
+            if (!Number.isFinite(price) || price < 0) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid product price"
+                });
+            };
+            updateData.price = price;
+        };
+
+        if (categoryId !== undefined) {
+            const existingCategory = await Category.findById(categoryId);
+            if (!existingCategory) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Category not found"
+                });
+            };
+            updateData.categoryId = categoryId;
+        };
+
+        if (minimumStockLevel !== undefined) {
+            if (!Number.isFinite(minimumStockLevel) || minimumStockLevel < 0) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid product minimumStockLevel"
+                });
+            };
+            updateData.minimumStockLevel = minimumStockLevel;
+        };
+
+        if (Object.keys(updateData).length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "No fields provided to update"
+            });
+        };
+
+        if (updateData.sku) {
+            const duplicateProduct = await Product.findOne({
+                sku: updateData.sku,
+                _id: { $ne: id }
+            });
+
+            if (duplicateProduct) {
+                return res.status(409).json({
+                    success: false,
+                    message: "Product already exists"
+                });
+            };
+        }
+
+        const updatedProduct = await Product.findByIdAndUpdate(
+            id,
+            updateData,
+            { new: true, runValidators: true }
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Product updated successfully",
+            product: updatedProduct
+        });
+    }
+    catch (error) {
+        console.error("Error updating product:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
