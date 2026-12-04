@@ -32,7 +32,8 @@ async function createAdmin() {
             name: ADMIN_NAME,
             email: ADMIN_EMAIL,
             password: hashedPassword,
-            role: "admin"
+            role: "admin",
+            approvalStatus: "approved"
         });
 
         console.log("Admin created successfully");

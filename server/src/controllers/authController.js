@@ -2,8 +2,7 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js"
 
-async function registerUser(req, res) {
-
+export default async function registerUser(req, res) {
     try {
         const { name, email, password } = req.body;
 
@@ -15,7 +14,6 @@ async function registerUser(req, res) {
         }
 
         const normalizedEmail = email.trim().toLowerCase();
-
         const existingEmail = await User.findOne({
             email: normalizedEmail
         });
@@ -33,7 +31,8 @@ async function registerUser(req, res) {
             name,
             email: normalizedEmail,
             password: hashedPassword,
-            role: "staff"
+            role: "staff",
+            approvalStatus: "pending"
         });
 
         return res.status(201).json({
@@ -50,7 +49,7 @@ async function registerUser(req, res) {
     };
 };
 
-async function loginUser(req, res) {
+export async function loginUser(req, res) {
 
     try {
         const { email, password } = req.body;
@@ -62,7 +61,6 @@ async function loginUser(req, res) {
         };
 
         const normalizedEmail = email.trim().toLowerCase();
-
         const existingEmail = await User.findOne({
             email: normalizedEmail
         })
@@ -90,6 +88,13 @@ async function loginUser(req, res) {
                 message: "Invalid email or password"
             });
         };
+        if (existingEmail.approvalStatus !== "approved") {
+            return res.status(403).json({
+                success: false,
+                message: "Account is awaiting Admin approval or has been rejected"
+            });
+        };
+
         const token = jwt.sign({ id: existingEmail._id, role: existingEmail.role },
             process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN });
 
@@ -114,5 +119,107 @@ async function loginUser(req, res) {
     };
 };
 
-export default registerUser;
-export { loginUser };
+export async function getPendingStaff(req, res) {
+    try {
+        const pendingStaff = await User.find({ role: "staff", approvalStatus: "pending" });
+        return res.status(200).json({
+            success: true,
+            message: "Pending staff fetched successfully",
+            staff: pendingStaff,
+
+        });
+    }
+    catch (error) {
+        console.error("Error fetching pending staff:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
+
+export async function approveStaff(req, res) {
+    try {
+        const { id } = req.params;
+        const existingStaff = await User.findById(id);
+
+        if (!existingStaff) {
+            return res.status(404).json({
+                success: false,
+                message: "Staff not found"
+            });
+        };
+
+        if (existingStaff.role !== "staff") {
+            return res.status(400).json({
+                success: false,
+                message: "User is not a staff account"
+            });
+        };
+
+        if (existingStaff.approvalStatus === "approved") {
+            return res.status(400).json({
+                success: false,
+                message: "Staff account is already approved"
+            });
+        };
+
+        existingStaff.approvalStatus = "approved";
+        await existingStaff.save();
+        return res.status(200).json({
+            success: true,
+            message: "Staff approved successfully",
+
+        });
+    }
+    catch (error) {
+        console.error("Error approving staff:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
+
+export async function rejectStaff(req, res) {
+    try {
+        const { id } = req.params;
+        const existingStaff = await User.findById(id);
+
+        if (!existingStaff) {
+            return res.status(404).json({
+                success: false,
+                message: "Staff not found"
+            });
+        };
+
+        if (existingStaff.role !== "staff") {
+            return res.status(400).json({
+                success: false,
+                message: "User is not a staff account"
+            });
+        };
+
+        if (existingStaff.approvalStatus !== "pending") {
+            return res.status(400).json({
+                success: false,
+                message: "Only pending staff accounts can be rejected"
+            });
+        };
+
+        existingStaff.approvalStatus = "rejected";
+        await existingStaff.save();
+        return res.status(200).json({
+            success: true,
+            message: "Staff rejected successfully",
+
+        });
+    }
+    catch (error) {
+        console.error("Error rejecting staff:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};

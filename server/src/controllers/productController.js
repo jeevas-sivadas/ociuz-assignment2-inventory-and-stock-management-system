@@ -82,14 +82,27 @@ export async function getAllProducts(req, res) {
         const currentPage = Number(page || 1);
         const itemsPerPage = Number(limit || 10);
         const skip = (currentPage - 1) * itemsPerPage;
+
+        if (!Number.isInteger(currentPage) || currentPage < 1 || !Number.isInteger(itemsPerPage) ||
+            itemsPerPage < 1 || itemsPerPage > 100) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid pagination parameters"
+            });
+        };
+
         const allProducts = await Product.find(filter).skip(skip).limit(itemsPerPage);
+        const totalProducts = await Product.countDocuments(filter);
+        const totalPages = Math.ceil(totalProducts / itemsPerPage);
 
         return res.status(200).json({
             success: true,
             message: "Products fetched successfully",
-            products: allProducts
+            products: allProducts, 
+            totalProducts,
+            totalPages,
+            currentPage
         });
-
     }
     catch (error) {
         console.error("Error fetching products:", error);
