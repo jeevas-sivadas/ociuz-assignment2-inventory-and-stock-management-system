@@ -11,7 +11,7 @@ export default async function registerUser(req, res) {
                 success: false,
                 message: "All fields are required"
             });
-        }
+        };
 
         const normalizedEmail = email.trim().toLowerCase();
         const existingEmail = await User.findOne({
@@ -23,7 +23,7 @@ export default async function registerUser(req, res) {
                 success: false,
                 message: "Email already exists"
             });
-        }
+        };
 
         const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -71,14 +71,14 @@ export async function loginUser(req, res) {
                 success: false,
                 message: "Invalid email or password"
             });
-        }
+        };
 
         if (!existingEmail.isActive) {
             return res.status(403).json({
                 success: false,
                 message: "Account is inactive"
             });
-        }
+        };
 
         const isPasswordValid = await bcrypt.compare(password, existingEmail.password);
 
@@ -217,6 +217,54 @@ export async function rejectStaff(req, res) {
     }
     catch (error) {
         console.error("Error rejecting staff:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
+
+export async function createStaff(req, res) {
+    try {
+        const { name, email, password } = req.body;
+
+        if (!name || !email || !password) {
+            return res.status(400).json({
+                success: false,
+                message: "All fields are required"
+            });
+        };
+
+        const normalizedEmail = email.trim().toLowerCase();
+        const existingEmail = await User.findOne({
+            email: normalizedEmail
+        });
+
+        if (existingEmail) {
+            return res.status(409).json({
+                success: false,
+                message: "Email already exists"
+            });
+        };
+
+        const hashedPassword = await bcrypt.hash(password, 10);
+
+        await User.create({
+            name,
+            email: normalizedEmail,
+            password: hashedPassword,
+            role: "staff",
+            approvalStatus: "approved",
+            isActive: true
+        });
+
+        return res.status(201).json({
+            success: true,
+            message: "Staff created successfully"
+        });
+    }
+    catch (error) {
+        console.error("Error creating Staff:", error);
         return res.status(500).json({
             success: false,
             message: "Internal server error"
