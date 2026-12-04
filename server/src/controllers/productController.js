@@ -59,7 +59,7 @@ export default async function createProduct(req, res) {
 
 export async function getAllProducts(req, res) {
     try {
-        const { search, categoryId, lowStock } = req.query;
+        const { search, categoryId, lowStock, page, limit } = req.query;
         const filter = {};
 
         if (search) {
@@ -79,13 +79,17 @@ export async function getAllProducts(req, res) {
             };
         };
 
-        const allProducts = await Product.find(filter);
+        const currentPage = Number(page || 1);
+        const itemsPerPage = Number(limit || 10);
+        const skip = (currentPage - 1) * itemsPerPage;
+        const allProducts = await Product.find(filter).skip(skip).limit(itemsPerPage);
 
         return res.status(200).json({
             success: true,
             message: "Products fetched successfully",
             products: allProducts
         });
+
     }
     catch (error) {
         console.error("Error fetching products:", error);
