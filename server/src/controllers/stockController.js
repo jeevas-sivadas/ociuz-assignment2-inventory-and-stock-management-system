@@ -1,3 +1,289 @@
 import Product from "../models/Product.js";
 import Supplier from "../models/Supplier.js";
 import StockTransaction from "../models/StockTransaction.js";
+import mongoose from "mongoose";
+
+export default async function stockIn(req, res) {
+    let session;
+    try {
+        const { productId, supplierId, quantity } = req.body;
+
+        if (!productId || !supplierId || !quantity) {
+            return res.status(400).json({
+                success: false,
+                message: "ProductId, supplierId & quantity are required"
+            });
+        };
+
+        if (!Number.isFinite(quantity) || quantity <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Quantity must be a positive number"
+            });
+        };
+
+        const existingProduct = await Product.findById(productId);
+
+        if (!existingProduct) {
+            return res.status(404).json({
+                success: false,
+                message: "Product not found"
+            });
+        };
+
+        const existingSupplier = await Supplier.findById(supplierId);
+
+        if (!existingSupplier) {
+            return res.status(404).json({
+                success: false,
+                message: "Supplier not found"
+            });
+        };
+
+        if (!existingProduct.isActive) {
+            return res.status(400).json({
+                success: false,
+                message: "Product is inactive"
+            });
+        };
+
+        if (!existingSupplier.isActive) {
+            return res.status(400).json({
+                success: false,
+                message: "Supplier is inactive"
+            });
+        };
+
+
+        session = await mongoose.startSession();
+        session.startTransaction();
+        const previousStock = existingProduct.currentStock;
+        const updatedStock = previousStock + quantity;
+        existingProduct.currentStock = updatedStock;
+        await existingProduct.save({ session });
+        const { id: userId } = req.user;
+
+        await StockTransaction.create([{
+            productId,
+            supplierId,
+            userId,
+            type: "stock_in",
+            quantity,
+            previousStock,
+            updatedStock
+        }],
+            { session }
+        );
+
+        await session.commitTransaction();
+
+        return res.status(201).json({
+            success: true,
+            message: "Stock saved successfully",
+        });
+    }
+    catch (error) {
+        if (session && session.inTransaction()) {
+            await session.abortTransaction();
+        };
+
+        console.error("Error adding stock:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+    finally {
+        if (session) {
+            await session.endSession();
+        };
+    };
+};
+
+export async function stockOut(req, res) {
+    let session;
+    try {
+        const { productId, quantity } = req.body;
+
+        if (!productId || !quantity) {
+            return res.status(400).json({
+                success: false,
+                message: "ProductId & quantity are required"
+            });
+        };
+
+        if (!Number.isFinite(quantity) || quantity <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Quantity must be a positive number"
+            });
+        };
+
+        const existingProduct = await Product.findById(productId);
+
+        if (!existingProduct) {
+            return res.status(404).json({
+                success: false,
+                message: "Product not found"
+            });
+        };
+
+        if (!existingProduct.isActive) {
+            return res.status(400).json({
+                success: false,
+                message: "Product is inactive"
+            });
+        };
+
+        if (quantity > existingProduct.currentStock) {
+            return res.status(400).json({
+                success: false,
+                message: "Insufficient stock"
+            });
+        };
+
+        session = await mongoose.startSession();
+        session.startTransaction();
+        const previousStock = existingProduct.currentStock;
+        const updatedStock = previousStock - quantity;
+        existingProduct.currentStock = updatedStock;
+        await existingProduct.save({ session });
+        const { id: userId } = req.user;
+
+        await StockTransaction.create([{
+            productId,
+            userId,
+            type: "stock_out",
+            quantity,
+            previousStock,
+            updatedStock
+        }],
+            { session }
+        );
+
+        await session.commitTransaction();
+
+        return res.status(201).json({
+            success: true,
+            message: "Stock out saved successfully",
+        });
+    }
+    catch (error) {
+        if (session && session.inTransaction()) {
+            await session.abortTransaction();
+        };
+
+        console.error("Error subtracting stock:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+    finally {
+        if (session) {
+            await session.endSession();
+        };
+    };
+};
+
+export async function stockAdjustment(req, res) {
+    let session;
+    try {
+        const { productId, quantity, adjustmentDirection, reason } = req.body;
+
+        if (!productId || !quantity || !adjustmentDirection || !reason) {
+            return res.status(400).json({
+                success: false,
+                message: "All fields are required"
+            });
+        };
+
+        if (!Number.isFinite(quantity) || quantity <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Quantity must be a positive number"
+            });
+        };
+
+        if (adjustmentDirection !== "increase" && adjustmentDirection !== "decrease") {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid adjustment direction"
+            });
+        };
+
+        const existingProduct = await Product.findById(productId);
+
+        if (!existingProduct) {
+            return res.status(404).json({
+                success: false,
+                message: "Product not found"
+            });
+        };
+
+        if (!existingProduct.isActive) {
+            return res.status(400).json({
+                success: false,
+                message: "Product is inactive"
+            });
+        };
+
+        if (adjustmentDirection === "decrease" && quantity > existingProduct.currentStock) {
+            return res.status(400).json({
+                success: false,
+                message: "Insufficient stock for adjustment"
+            });
+        };
+
+        session = await mongoose.startSession();
+        session.startTransaction();
+        const previousStock = existingProduct.currentStock;
+        let updatedStock;
+
+        if (adjustmentDirection === "decrease") {
+            updatedStock = previousStock - quantity;
+        }
+        else {
+            updatedStock = previousStock + quantity;
+        };
+        const { id: userId } = req.user;
+        existingProduct.currentStock = updatedStock;
+        await existingProduct.save({ session });
+
+        await StockTransaction.create([{
+            productId,
+            userId,
+            type: "adjustment",
+            quantity,
+            previousStock,
+            updatedStock,
+            adjustmentDirection,
+            reason
+        }],
+            { session }
+        );
+
+        await session.commitTransaction();
+
+        return res.status(201).json({
+            success: true,
+            message: "Stock adjusted successfully",
+        });
+    }
+    catch (error) {
+        if (session && session.inTransaction()) {
+            await session.abortTransaction();
+        };
+
+        console.error("Error adjusting stock:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+    finally {
+        if (session) {
+            await session.endSession();
+        };
+    };
+};
