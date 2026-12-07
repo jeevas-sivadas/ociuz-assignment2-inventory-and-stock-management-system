@@ -287,3 +287,24 @@ export async function stockAdjustment(req, res) {
         };
     };
 };
+
+export async function getAllTransactions(req, res) {
+    try {
+        const allTransactions = await StockTransaction.find()
+            .populate("productId")
+            .populate("userId")
+            .populate("supplierId");
+        return res.status(200).json({
+            success: true,
+            message: "Transactions fetched successfully",
+            transactions: allTransactions
+        });
+    }
+    catch (error) {
+        console.error("Error fetching transactions:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
