@@ -5,11 +5,13 @@ import useAuthStore from "../store/authStore.js"
 export default function Login() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [errorMessage, setErrorMessage] = useState(null);
     const login = useAuthStore((state) => state.login);
     const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
 
     async function handleSubmit(event) {
         event.preventDefault();
+        setErrorMessage(null);
         try {
             const response = await api.post("/auth/login", { email, password });
             login(response.data.user, response.data.token);
@@ -18,6 +20,7 @@ export default function Login() {
 
         catch (error) {
             console.log(error.response.data);
+            setErrorMessage(error.response.data.message);
         }
     };
     return (
@@ -28,6 +31,7 @@ export default function Login() {
                 <input type="password" value={password} onChange={(e) => { setPassword(e.target.value); }} />
                 <button>Login</button>
             </form>
+            {errorMessage}
             {isAuthenticated}
 
         </>
