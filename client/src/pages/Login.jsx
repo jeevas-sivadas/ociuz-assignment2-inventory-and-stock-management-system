@@ -1,6 +1,6 @@
 import { useState } from "react";
 import api from "../services/api.js";
-import useAuthStore from "../store/authStore.js"
+import useAuthStore from "../store/authStore.js";
 
 export default function Login() {
     const [email, setEmail] = useState("");
