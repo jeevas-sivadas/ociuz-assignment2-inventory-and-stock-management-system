@@ -1,14 +1,19 @@
 import Login from "./pages/Login.jsx";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import ProtectedRoute from "../components/ProtectedRoute.jsx";
-import Dashboard from "../pages/Dashboard.jsx";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import ProtectedRoute from "./components/ProtectedRoute.jsx";
+import Dashboard from "./pages/Dashboard.jsx";
+import StaffDashboard from "./pages/StaffDashboard.jsx";
+import Unauthorized from "./pages/Unauthorized.jsx";
 
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/login" element={<Login/>} />
-        <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+        <Route path="/" element={<Navigate to="/login" />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/dashboard" element={<ProtectedRoute allowedRoles={["admin"]}><Dashboard /></ProtectedRoute>} />
+        <Route path="/staff-dashboard" element={<ProtectedRoute allowedRoles={["staff"]}><StaffDashboard /></ProtectedRoute>} />
+        <Route path="/unauthorized" element={<Unauthorized />} />
       </Routes>
     </BrowserRouter>
   )
