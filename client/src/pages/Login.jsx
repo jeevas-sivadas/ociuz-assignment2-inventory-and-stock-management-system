@@ -1,6 +1,7 @@
 import { useState } from "react";
 import api from "../services/api.js";
 import useAuthStore from "../store/authStore.js";
+import { useNavigate } from "react-router-dom";
 
 export default function Login() {
     const [email, setEmail] = useState("");
@@ -8,6 +9,7 @@ export default function Login() {
     const [errorMessage, setErrorMessage] = useState(null);
     const login = useAuthStore((state) => state.login);
     const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+    const navigate = useNavigate();
 
     async function handleSubmit(event) {
         event.preventDefault();
@@ -15,6 +17,12 @@ export default function Login() {
         try {
             const response = await api.post("/auth/login", { email, password });
             login(response.data.user, response.data.token);
+            if (response.data.user.role === "admin") {
+                navigate("/dashboard")
+            }
+            else {
+                navigate("/staff-dashboard")
+            }
             console.log(response.data);
         }
 
