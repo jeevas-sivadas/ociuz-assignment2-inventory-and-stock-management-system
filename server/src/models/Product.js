@@ -7,6 +7,7 @@ const productSchema = new mongoose.Schema(
         description: { type: String },
         price: { type: Number, required: true },
         categoryId: { type: mongoose.Schema.Types.ObjectId, ref: "Category", required: true },
+        subcategoryId: { type: mongoose.Schema.Types.ObjectId, ref: "Subcategory", required: false },
         currentStock: { type: Number, default: 0 },
         minimumStockLevel: { type: Number, default: 5 },
         isActive: { type: Boolean, default: true }

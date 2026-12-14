@@ -1,16 +1,17 @@
 import Category from "../models/Category.js";
+import Subcategory from "../models/Subcategory.js";
 import Product from "../models/Product.js";
 import StockTransaction from "../models/StockTransaction.js";
 
 export default async function createProduct(req, res) {
     try {
-        const { name, sku, description, price, categoryId, minimumStockLevel } = req.body;
+        const { name, sku, description, price, categoryId, subcategoryId, minimumStockLevel } = req.body;
 
 
-        if (!name || !sku || !price || !categoryId) {
+        if (!name || !sku || !price || !categoryId || !subcategoryId) {
             return res.status(400).json({
                 success: false,
-                message: "Product name, SKU, price & category are required"
+                message: "Product name, SKU, price,category & subcategory are required"
             });
         };
 
@@ -20,6 +21,22 @@ export default async function createProduct(req, res) {
             return res.status(404).json({
                 success: false,
                 message: "Category not found"
+            });
+        };
+
+        const existingSubCategory = await Subcategory.findById(subcategoryId);
+
+        if (!existingSubCategory) {
+            return res.status(404).json({
+                success: false,
+                message: "Subcategory not found"
+            });
+        };
+
+        if (existingSubCategory.categoryId.toString() !== categoryId) {
+            return res.status(400).json({
+                success: false,
+                message: "Subcategory does not belong to the selected category"
             });
         };
 
@@ -37,6 +54,7 @@ export default async function createProduct(req, res) {
             name,
             price,
             categoryId,
+            subcategoryId,
             minimumStockLevel,
             sku: normalizedSku,
             description
@@ -91,14 +109,14 @@ export async function getAllProducts(req, res) {
             });
         };
 
-        const allProducts = await Product.find(filter).skip(skip).limit(itemsPerPage);
+        const allProducts = await Product.find(filter).skip(skip).limit(itemsPerPage).populate("categoryId").populate("subcategoryId");
         const totalProducts = await Product.countDocuments(filter);
         const totalPages = Math.ceil(totalProducts / itemsPerPage);
 
         return res.status(200).json({
             success: true,
             message: "Products fetched successfully",
-            products: allProducts, 
+            products: allProducts,
             totalProducts,
             totalPages,
             currentPage
@@ -116,7 +134,7 @@ export async function getAllProducts(req, res) {
 export async function getProductById(req, res) {
     try {
         const { id } = req.params;
-        const product = await Product.findById(id);
+        const product = await Product.findById(id).populate("categoryId").populate("subcategoryId");
 
         if (!product) {
             return res.status(404).json({
@@ -143,7 +161,7 @@ export async function getProductById(req, res) {
 export async function updateProduct(req, res) {
     try {
         const { id } = req.params;
-        const { name, sku, description, price, categoryId, minimumStockLevel } = req.body;
+        const { name, sku, description, price, categoryId, subcategoryId, minimumStockLevel } = req.body;
         const existingProduct = await Product.findById(id);
 
         if (!existingProduct) {
@@ -206,6 +224,53 @@ export async function updateProduct(req, res) {
             updateData.categoryId = categoryId;
         };
 
+        const targetCategoryId = categoryId ?? existingProduct.categoryId;
+
+        if (subcategoryId !== undefined) {
+            const existingSubCategory = await Subcategory.findById(subcategoryId);
+            if (!existingSubCategory) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Subcategory not found"
+                });
+            };
+
+            if (existingSubCategory.categoryId.toString() !== targetCategoryId.toString()) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Subcategory does not belong to the selected category"
+                });
+            };
+            updateData.subcategoryId = subcategoryId;
+        };
+
+        if (categoryId !== undefined && subcategoryId === undefined) {
+
+            if (!existingProduct.subcategoryId) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Please select a subcategory when changing category"
+                });
+            };
+
+            const existingSubCategory = await Subcategory.findById(existingProduct.subcategoryId);
+
+            if (!existingSubCategory) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Existing subcategory not found"
+                });
+            };
+
+            if (existingSubCategory.categoryId.toString() !== categoryId) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Selected category does not match the existing subcategory"
+                });
+            };
+
+        };
+
         if (minimumStockLevel !== undefined) {
             if (!Number.isFinite(minimumStockLevel) || minimumStockLevel < 0) {
                 return res.status(400).json({
@@ -241,7 +306,7 @@ export async function updateProduct(req, res) {
             id,
             updateData,
             { new: true, runValidators: true }
-        );
+        ).populate("categoryId").populate("subcategoryId");
 
         return res.status(200).json({
             success: true,
@@ -276,7 +341,7 @@ export async function deleteProduct(req, res) {
 
         if (existingTransaction) {
             existingProduct.isActive = false;
-            await existingProduct.save()
+            await existingProduct.save();
             return res.status(200).json({
                 success: true,
                 message: "Product deactivated successfully"

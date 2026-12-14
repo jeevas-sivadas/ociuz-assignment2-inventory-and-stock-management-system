@@ -35,8 +35,8 @@ export default function Login() {
         <>
             <h1>Login</h1>
             <form onSubmit={handleSubmit}>
-                <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); }} />
-                <input type="password" value={password} onChange={(e) => { setPassword(e.target.value); }} />
+                <input type="email" value={email} placeholder="Enter your email" onChange={(e) => { setEmail(e.target.value); }} />
+                <input type="password" value={password} placeholder="Enter your password" onChange={(e) => { setPassword(e.target.value); }} />
                 <button>Login</button>
             </form>
             {errorMessage}

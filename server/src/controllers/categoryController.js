@@ -1,5 +1,6 @@
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
+import Subcategory from "../models/Subcategory.js";
 
 export default async function createCategory(req, res) {
     const { name, description } = req.body;
@@ -175,6 +176,16 @@ export async function deleteCategory(req, res) {
             return res.status(409).json({
                 success: false,
                 message: "Category is being used by a product"
+            });
+        };
+
+        const existingSubCategory = await Subcategory.findOne({
+            categoryId: id
+        });
+        if (existingSubCategory) {
+            return res.status(409).json({
+                success: false,
+                message: "Category is being used by a subcategory"
             });
         };
 

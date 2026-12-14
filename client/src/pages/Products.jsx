@@ -5,11 +5,14 @@ import api from "../services/api.js";
 export default function Products() {
     const [products, setProducts] = useState([]);
     const [categories, setCategories] = useState([]);
+    const [subcategories, setSubcategories] = useState([]);
     const [name, setName] = useState("");
     const [description, setDescription] = useState("");
     const [sku, setSku] = useState("");
     const [price, setPrice] = useState("");
     const [categoryId, setCategoryId] = useState("");
+    const [editingId, setEditingId] = useState("");
+    const [subcategoryId, setSubcategoryId] = useState("");
     const [minimumStockLevel, setMinimumStockLevel] = useState(5);
     const [errorMessage, setErrorMessage] = useState("");
 
@@ -40,23 +43,155 @@ export default function Products() {
         fetchCategories();
     }, []);
 
+    useEffect(() => {
+        async function fetchSubcategories() {
+            try {
+                const response = await api.get("/subcategories");
+                setSubcategories(response.data.subcategories);
+            }
+            catch (error) {
+                setErrorMessage(error.response?.data?.message);
+            }
+
+        }
+        fetchSubcategories();
+    }, []);
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setErrorMessage("");
+        try {
+            if (editingId) {
+                const response = await api.put(`/products/${editingId}`, {
+                    name, sku, description, price: Number(price), categoryId, subcategoryId, minimumStockLevel: Number(minimumStockLevel)
+                });
+                console.log(response.data);
+                const productsResponse = await api.get("/products");
+                setProducts(productsResponse.data.products);
+                setName("");
+                setSku("");
+                setDescription("");
+                setPrice("");
+                setCategoryId("");
+                setSubcategoryId("");
+                setMinimumStockLevel(5);
+                setEditingId("");
+            }
+            else {
+                const response = await api.post("/products", {
+                    name, sku, description, price: Number(price), categoryId, subcategoryId, minimumStockLevel: Number(minimumStockLevel)
+                });
+                console.log(response.data);
+                const productsResponse = await api.get("/products");
+                setProducts(productsResponse.data.products);
+                setName("");
+                setSku("");
+                setDescription("");
+                setPrice("");
+                setCategoryId("");
+                setSubcategoryId("");
+                setMinimumStockLevel(5);
+            };
+
+        }
+        catch (error) {
+            console.log(error.response?.data);
+            setErrorMessage(error.response?.data?.message);
+            console.log("Error message:", error.response?.data?.message);
+        };
+    };
+
+    function handleEdit(product) {
+        setErrorMessage("");
+        setName(product.name);
+        setDescription(product.description);
+        setEditingId(product._id);
+        setSku(product.sku);
+        setPrice(product.price);
+        setCategoryId(product.categoryId._id);
+        setSubcategoryId(product.subcategoryId?._id);
+        setMinimumStockLevel(product.minimumStockLevel);
+    };
+
+    function handleCancelEdit() {
+        setName("");
+        setDescription("");
+        setSku("");
+        setPrice("");
+        setCategoryId("");
+        setSubcategoryId("");
+        setMinimumStockLevel(5);
+        setEditingId("");
+        setErrorMessage("");
+    };
+
+    async function handleDelete(id) {
+        if (!window.confirm("Are you sure you want to delete this product?")) {
+            return;
+        };
+        setErrorMessage("");
+        try {
+            const response = await api.delete(`/products/${id}`);
+            console.log(response.data);
+            const productsResponse = await api.get("/products");
+            setProducts(productsResponse.data.products);
+        }
+        catch (error) {
+            console.log(error.response?.data);
+            setErrorMessage(error.response?.data?.message);
+            console.log("Error message:", error.response?.data?.message);
+        }
+    };
+
     return (
         <DashboardLayout>
             <h1>Products</h1>
             {errorMessage && <p>{errorMessage}</p>}
-            <form>
-                <input type="text" value={name} placeholder="Enter product name" onChange={(e) => { setName(e.target.value); }} />
-                <input type="text" value={sku} placeholder="Enter product SKU" onChange={(e) => { setSku(e.target.value); }} />
-                <input type="number" value={price} placeholder="Enter product price" onChange={(e) => { setPrice(e.target.value); }} />
+            <form onSubmit={handleSubmit}>
+                <input type="text" value={name} required placeholder="Enter product name" onChange={(e) => { setName(e.target.value); }} />
+                <input type="text" value={sku} required placeholder="Enter product SKU" onChange={(e) => { setSku(e.target.value); }} />
+                <input type="number" value={price} required placeholder="Enter product price" onChange={(e) => { setPrice(e.target.value); }} />
+                <input type="number" value={minimumStockLevel} placeholder="Enter minimum stock level" onChange={(e) => { setMinimumStockLevel(e.target.value); }} />
                 <textarea value={description} placeholder="Enter product description" onChange={(e) => { setDescription(e.target.value); }} />
-                <button type="submit">Add Product</button>
+                <select required value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setSubcategoryId(""); }} >
+                    <option value="">Select Category</option>
+                    {categories.map((category) => (
+                        <option key={category._id} value={category._id}>
+                            {category.name}
+                        </option>
+                    ))}
+                </select>
+                <select required value={subcategoryId} onChange={(e) => { setSubcategoryId(e.target.value); }} >
+                    <option value="">Select Subcategory</option>
+                    {subcategories
+                        .filter((subcategory) => subcategory.categoryId._id === categoryId)
+                        .map((subcategory) => (
+                            <option key={subcategory._id} value={subcategory._id}>
+                                {subcategory.name}
+                            </option>
+                        ))}
+                </select>
+                <button type="submit">{editingId ? "Update Product" : "Add Product"}</button>
+                {editingId && (
+                    <button type="button" onClick={handleCancelEdit}>Cancel</button>
+                )}
             </form>
-            {products.map((product) => (
-                <div key={product._id}>
-                    {product.name},
-                    {product.description}
-                </div>
-            ))}
+            {
+                products.map((product) => (
+                    <div key={product._id}>
+                        {product.name},
+                        {product.description},
+                        {product.sku},
+                        {product.price},
+                        {product.currentStock},
+                        {product.minimumStockLevel},
+                        {product.categoryId?.name},
+                        {product.subcategoryId?.name}
+                        <button onClick={() => handleEdit(product)}>Edit</button>
+                        <button onClick={() => handleDelete(product._id)}>Delete</button>
+                    </div>
+                ))
+            }
         </DashboardLayout >
     )
 };
