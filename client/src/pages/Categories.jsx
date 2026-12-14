@@ -79,8 +79,8 @@ export default function Categories() {
             <DashboardLayout>
                 <h1>Categories</h1>
                 <form onSubmit={handleSubmit}>
-                    <input type="text" value={name} onChange={(e) => { setName(e.target.value); }} />
-                    <textarea value={description} onChange={(e) => { setDescription(e.target.value); }} />
+                    <input type="text" value={name} placeholder="Enter category name" onChange={(e) => { setName(e.target.value); }} />
+                    <textarea value={description} placeholder="Enter description" onChange={(e) => { setDescription(e.target.value); }} />
                     <button>{editingCategoryId ? "Update Category" : "Add Category"}</button>
                     {editingCategoryId && (
                         <button type="button" onClick={handleCancelEdit}>Cancel</button>
