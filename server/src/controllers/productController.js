@@ -6,16 +6,68 @@ import StockTransaction from "../models/StockTransaction.js";
 export default async function createProduct(req, res) {
     try {
         const { name, sku, description, price, categoryId, subcategoryId, minimumStockLevel } = req.body;
+        const cleanCategoryId = categoryId?.trim();
+        const cleanSubcategoryId = subcategoryId?.trim();
 
-
-        if (!name || !sku || !price || !categoryId || !subcategoryId) {
+        if (!name || !sku || !price || !categoryId) {
             return res.status(400).json({
                 success: false,
-                message: "Product name, SKU, price,category & subcategory are required"
+                message: "Product name, SKU, price & category are required"
             });
         };
 
-        const existingCategory = await Category.findById(categoryId);
+        const uploadedImages = req.files || [];
+        let imageUrls = [];
+
+        try {
+            imageUrls = req.body.imageUrls
+                ? JSON.parse(req.body.imageUrls)
+                : [];
+        }
+        catch (error) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid image URLs format"
+            });
+        };
+
+        if (!Array.isArray(imageUrls)) {
+            return res.status(400).json({
+                success: false,
+                message: "Image URLs must be an array"
+            });
+        };
+
+        const localImages = uploadedImages.map((file) => ({
+            url: `/uploads/products/${file.filename}`,
+            type: "local"
+        }));
+
+        if (imageUrls.some((url) =>
+            typeof url !== "string" ||
+            (!url.startsWith("http://") && !url.startsWith("https://"))
+        )) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid image URL"
+            });
+        };
+
+        const urlImages = imageUrls.map((url) => ({
+            url,
+            type: "url"
+        }));
+
+        const images = [...localImages, ...urlImages];
+
+        if (images.length > 5) {
+            return res.status(400).json({
+                success: false,
+                message: "Maximum 5 images are allowed per product"
+            });
+        };
+
+        const existingCategory = await Category.findById(cleanCategoryId);
 
         if (!existingCategory) {
             return res.status(404).json({
@@ -24,20 +76,22 @@ export default async function createProduct(req, res) {
             });
         };
 
-        const existingSubCategory = await Subcategory.findById(subcategoryId);
+        if (subcategoryId) {
+            const existingSubCategory = await Subcategory.findById(cleanSubcategoryId);
 
-        if (!existingSubCategory) {
-            return res.status(404).json({
-                success: false,
-                message: "Subcategory not found"
-            });
-        };
+            if (!existingSubCategory) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Subcategory not found"
+                });
+            };
 
-        if (existingSubCategory.categoryId.toString() !== categoryId) {
-            return res.status(400).json({
-                success: false,
-                message: "Subcategory does not belong to the selected category"
-            });
+            if (existingSubCategory.categoryId.toString() !== cleanCategoryId) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Subcategory does not belong to the selected category"
+                });
+            };
         };
 
         const normalizedSku = sku.trim().toUpperCase();
@@ -52,9 +106,10 @@ export default async function createProduct(req, res) {
 
         const newProduct = await Product.create({
             name,
+            images,
             price,
-            categoryId,
-            subcategoryId,
+            categoryId: cleanCategoryId,
+            subcategoryId: cleanSubcategoryId,
             minimumStockLevel,
             sku: normalizedSku,
             description
@@ -161,7 +216,7 @@ export async function getProductById(req, res) {
 export async function updateProduct(req, res) {
     try {
         const { id } = req.params;
-        const { name, sku, description, price, categoryId, subcategoryId, minimumStockLevel } = req.body;
+        const { name, sku, description, price, categoryId, subcategoryId, minimumStockLevel, existingImages: existingImagesInput } = req.body;
         const existingProduct = await Product.findById(id);
 
         if (!existingProduct) {
@@ -171,7 +226,107 @@ export async function updateProduct(req, res) {
             });
         };
 
+        const uploadedImages = req.files || [];
+        let existingImages = [];
+
+        try {
+            existingImages = existingImagesInput
+                ? JSON.parse(existingImagesInput)
+                : existingProduct.images;
+        }
+        catch (error) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid existing images format"
+            });
+        };
+
+        if (!Array.isArray(existingImages)) {
+            return res.status(400).json({
+                success: false,
+                message: "Existing images must be an array"
+            });
+        };
+
+        if (existingImages.some((image) =>
+            !image ||
+            typeof image.url !== "string" ||
+            !["local", "url"].includes(image.type)
+        )) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid existing image data"
+            });
+        };
+
+        if (existingImages.some((image) =>
+            !existingProduct.images.some(
+                (productImage) =>
+                    productImage.url === image.url &&
+                    productImage.type === image.type
+            )
+        )) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid existing product image"
+            });
+        };
+
+        const localImages = uploadedImages.map((file) => ({
+            url: `/uploads/products/${file.filename}`,
+            type: "local"
+        }));
+
+        let imageUrls = [];
+
+        try {
+            imageUrls = req.body.imageUrls
+                ? JSON.parse(req.body.imageUrls)
+                : [];
+        }
+        catch (error) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid image URLs format"
+            });
+        };
+
+        if (!Array.isArray(imageUrls)) {
+            return res.status(400).json({
+                success: false,
+                message: "Image URLs must be an array"
+            });
+        };
+
+        if (imageUrls.some((url) =>
+            typeof url !== "string" ||
+            (!url.startsWith("http://") && !url.startsWith("https://"))
+        )) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid image URL"
+            });
+        };
+
+        const urlImages = imageUrls.map((url) => ({
+            url,
+            type: "url"
+        }));
+
+        const images = [...existingImages, ...localImages, ...urlImages];
+
+        if (images.length > 5) {
+            return res.status(400).json({
+                success: false,
+                message: "Maximum 5 images are allowed per product"
+            });
+        };
+
         const updateData = {};
+
+        if (existingImagesInput !== undefined || uploadedImages.length > 0 || req.body.imageUrls !== undefined) {
+            updateData.images = images;
+        };
 
         if (name !== undefined) {
             updateData.name = name.trim().toLowerCase();
