@@ -230,9 +230,9 @@ export async function updateProduct(req, res) {
         let existingImages = [];
 
         try {
-            existingImages = existingImagesInput
+            existingImages = typeof existingImagesInput === "string"
                 ? JSON.parse(existingImagesInput)
-                : existingProduct.images;
+                : existingImagesInput ?? existingProduct.images;
         }
         catch (error) {
             return res.status(400).json({
@@ -280,9 +280,9 @@ export async function updateProduct(req, res) {
         let imageUrls = [];
 
         try {
-            imageUrls = req.body.imageUrls
+            imageUrls = typeof req.body.imageUrls === "string"
                 ? JSON.parse(req.body.imageUrls)
-                : [];
+                : req.body.imageUrls ?? [];
         }
         catch (error) {
             return res.status(400).json({
@@ -359,13 +359,15 @@ export async function updateProduct(req, res) {
         };
 
         if (price !== undefined) {
-            if (!Number.isFinite(price) || price < 0) {
+            const numericPrice = Number(price);
+            if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+
                 return res.status(400).json({
                     success: false,
                     message: "Invalid product price"
                 });
             };
-            updateData.price = price;
+            updateData.price = numericPrice;
         };
 
         if (categoryId !== undefined) {
@@ -427,13 +429,14 @@ export async function updateProduct(req, res) {
         };
 
         if (minimumStockLevel !== undefined) {
-            if (!Number.isFinite(minimumStockLevel) || minimumStockLevel < 0) {
+            const numericMinimumStockLevel = Number(minimumStockLevel);
+            if (!Number.isFinite(numericMinimumStockLevel) || numericMinimumStockLevel < 0) {
                 return res.status(400).json({
                     success: false,
                     message: "Invalid product minimumStockLevel"
                 });
             };
-            updateData.minimumStockLevel = minimumStockLevel;
+            updateData.minimumStockLevel = numericMinimumStockLevel;
         };
 
         if (Object.keys(updateData).length === 0) {

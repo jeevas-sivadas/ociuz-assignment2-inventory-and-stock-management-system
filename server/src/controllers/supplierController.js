@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Supplier from "../models/Supplier.js";
 import StockTransaction from "../models/StockTransaction.js";
 
@@ -46,7 +47,7 @@ export default async function createSupplier(req, res) {
 
 export async function getAllSuppliers(req, res) {
     try {
-        const allSuppliers = await Supplier.find();
+        const allSuppliers = await Supplier.find({ isActive: true });
         return res.status(200).json({
             success: true,
             message: "Suppliers fetched successfully",
@@ -65,6 +66,14 @@ export async function getAllSuppliers(req, res) {
 export async function getSupplierById(req, res) {
     try {
         const { id } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid supplier ID"
+            });
+        };
+
         const supplier = await Supplier.findById(id);
 
         if (!supplier) {
@@ -93,6 +102,14 @@ export async function updateSupplier(req, res) {
     try {
         const { id } = req.params;
         const { name, contactPerson, phone, email, address } = req.body;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid supplier ID"
+            });
+        };
+
         const existingSupplier = await Supplier.findById(id);
 
         if (!existingSupplier) {
@@ -105,7 +122,7 @@ export async function updateSupplier(req, res) {
         const updateData = {};
 
         if (name !== undefined) {
-            updateData.name = name.trim().toLowerCase();
+            updateData.name = name.trim();
             if (updateData.name === "") {
                 return res.status(400).json({
                     success: false,
@@ -124,7 +141,14 @@ export async function updateSupplier(req, res) {
 
         if (email !== undefined) {
             const normalizedEmail = email.trim().toLowerCase();
-            updateData.email = normalizedEmail.trim();
+
+            if (normalizedEmail === "") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Supplier email cannot be empty"
+                });
+            }
+            updateData.email = normalizedEmail;
         };
 
         if (address !== undefined) {
@@ -176,6 +200,14 @@ export async function updateSupplier(req, res) {
 export async function deleteSupplier(req, res) {
     try {
         const { id } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid supplier ID"
+            });
+        };
+
         const existingSupplier = await Supplier.findById(id);
 
         if (!existingSupplier) {
@@ -186,12 +218,13 @@ export async function deleteSupplier(req, res) {
         };
 
         const existingTransaction = await StockTransaction.findOne({
-            supplierId: id
+            supplierId: id,
+            type: "stock_in"
         });
 
         if (existingTransaction) {
             existingSupplier.isActive = false;
-            await existingSupplier.save()
+            await existingSupplier.save();
             return res.status(200).json({
                 success: true,
                 message: "Supplier deactivated successfully"

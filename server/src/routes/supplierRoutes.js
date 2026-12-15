@@ -6,8 +6,8 @@ import createSupplier, { getAllSuppliers, getSupplierById, updateSupplier, delet
 const supplierRouter = Router();
 
 supplierRouter.post("/", authMiddleware, roleMiddleware, createSupplier);
-supplierRouter.get("/", authMiddleware, roleMiddleware, getAllSuppliers);
-supplierRouter.get("/:id", authMiddleware, roleMiddleware, getSupplierById);
+supplierRouter.get("/", authMiddleware, getAllSuppliers);
+supplierRouter.get("/:id", authMiddleware, getSupplierById);
 supplierRouter.put("/:id", authMiddleware, roleMiddleware, updateSupplier);
 supplierRouter.delete("/:id", authMiddleware, roleMiddleware, deleteSupplier);
 

@@ -1,5 +1,5 @@
 import DashboardLayout from "../layouts/DashboardLayout.jsx";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "../services/api.js";
 
 export default function Products() {
@@ -14,7 +14,11 @@ export default function Products() {
     const [editingId, setEditingId] = useState("");
     const [subcategoryId, setSubcategoryId] = useState("");
     const [minimumStockLevel, setMinimumStockLevel] = useState(5);
+    const [selectedImages, setSelectedImages] = useState([]);
+    const [existingImages, setExistingImages] = useState([]);
+    const [imageUrls, setImageUrls] = useState("");
     const [errorMessage, setErrorMessage] = useState("");
+    const fileInputRef = useRef(null);
 
     useEffect(() => {
         async function fetchProducts() {
@@ -60,11 +64,22 @@ export default function Products() {
     const handleSubmit = async (e) => {
         e.preventDefault();
         setErrorMessage("");
+        const formData = new FormData();
+        formData.append("name", name);
+        formData.append("sku", sku);
+        formData.append("description", description);
+        formData.append("price", price);
+        formData.append("categoryId", categoryId);
+        formData.append("subcategoryId", subcategoryId);
+        formData.append("minimumStockLevel", minimumStockLevel);
+        formData.append("imageUrls", JSON.stringify(imageUrls ? [imageUrls] : []));
+        formData.append("existingImages", JSON.stringify(existingImages));
+        selectedImages.forEach((image) => {
+            formData.append("images", image);
+        });
         try {
             if (editingId) {
-                const response = await api.put(`/products/${editingId}`, {
-                    name, sku, description, price: Number(price), categoryId, subcategoryId, minimumStockLevel: Number(minimumStockLevel)
-                });
+                const response = await api.put(`/products/${editingId}`, formData);
                 console.log(response.data);
                 const productsResponse = await api.get("/products");
                 setProducts(productsResponse.data.products);
@@ -76,11 +91,13 @@ export default function Products() {
                 setSubcategoryId("");
                 setMinimumStockLevel(5);
                 setEditingId("");
+                setSelectedImages([]);
+                setImageUrls("");
+                fileInputRef.current.value = "";
+                setExistingImages([]);
             }
             else {
-                const response = await api.post("/products", {
-                    name, sku, description, price: Number(price), categoryId, subcategoryId, minimumStockLevel: Number(minimumStockLevel)
-                });
+                const response = await api.post("/products", formData);
                 console.log(response.data);
                 const productsResponse = await api.get("/products");
                 setProducts(productsResponse.data.products);
@@ -91,6 +108,10 @@ export default function Products() {
                 setCategoryId("");
                 setSubcategoryId("");
                 setMinimumStockLevel(5);
+                setSelectedImages([]);
+                setImageUrls("");
+                fileInputRef.current.value = "";
+                setExistingImages([]);
             };
 
         }
@@ -111,6 +132,10 @@ export default function Products() {
         setCategoryId(product.categoryId._id);
         setSubcategoryId(product.subcategoryId?._id);
         setMinimumStockLevel(product.minimumStockLevel);
+        setSelectedImages([]);
+        setImageUrls("");
+        fileInputRef.current.value = "";
+        setExistingImages(product.images || []);
     };
 
     function handleCancelEdit() {
@@ -123,6 +148,10 @@ export default function Products() {
         setMinimumStockLevel(5);
         setEditingId("");
         setErrorMessage("");
+        setSelectedImages([]);
+        setImageUrls("");
+        fileInputRef.current.value = "";
+        setExistingImages([]);
     };
 
     async function handleDelete(id) {
@@ -153,6 +182,25 @@ export default function Products() {
                 <input type="number" value={price} required placeholder="Enter product price" onChange={(e) => { setPrice(e.target.value); }} />
                 <input type="number" value={minimumStockLevel} placeholder="Enter minimum stock level" onChange={(e) => { setMinimumStockLevel(e.target.value); }} />
                 <textarea value={description} placeholder="Enter product description" onChange={(e) => { setDescription(e.target.value); }} />
+                <input type="file" ref={fileInputRef} accept="image/*" multiple onChange={(e) => setSelectedImages(Array.from(e.target.files))} />
+                {existingImages.map((image, index) => (
+                    <div key={index}> <img src={image.url} alt="Existing product" width="100" />
+                        <button type="button" onClick={() => {
+                            setExistingImages((prev) =>
+                                prev.filter((_, i) => i !== index));
+                        }} > Remove</button>
+                    </div>
+                ))}
+                {selectedImages.map((image, index) => (
+                    <div key={index}>
+                        <img
+                            src={URL.createObjectURL(image)}
+                            alt="Product preview"
+                            width="100"
+                        />
+                    </div>
+                ))}
+                <input type="text" value={imageUrls} placeholder="Enter image URL" onChange={(e) => { setImageUrls(e.target.value); }} />
                 <select required value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setSubcategoryId(""); }} >
                     <option value="">Select Category</option>
                     {categories.map((category) => (
@@ -179,6 +227,14 @@ export default function Products() {
             {
                 products.map((product) => (
                     <div key={product._id}>
+                        {product.images?.map((image, index) => (
+                            <img
+                                key={index}
+                                src={image.url}
+                                alt={product.name}
+                                width="100"
+                            />
+                        ))}
                         {product.name},
                         {product.description},
                         {product.sku},
