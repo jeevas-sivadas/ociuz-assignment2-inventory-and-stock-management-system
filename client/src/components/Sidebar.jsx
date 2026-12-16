@@ -20,7 +20,10 @@ export default function Sidebar() {
                             <Link to="/staff">Staff Management</Link>
                         </>
                         :
-                        (<Link to="/staff-dashboard">Staff Dashboard</Link>)}
+                        <>
+                            <Link to="/staff-dashboard">Staff Dashboard</Link>
+                            <Link to="/suppliers">Suppliers</Link>
+                        </>}
 
                 </nav>
             </aside>
