@@ -1,7 +1,9 @@
 import Branch from "../models/Branch.js";
+import BranchStock from "../models/BranchStock.js";
+import User from "../models/User.js"
 import mongoose from "mongoose";
 
-export async function createBranch(req, res) {
+export default async function createBranch(req, res) {
     try {
         const { name, branchCode, phone, address } = req.body;
 
@@ -192,6 +194,67 @@ export async function updateBranch(req, res) {
     }
     catch (error) {
         console.error("Error updating Branch:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
+
+export async function deleteBranch(req, res) {
+    try {
+        const { id } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid branch ID"
+            });
+        };
+
+        const existingBranch = await Branch.findById(id);
+
+        if (!existingBranch) {
+            return res.status(404).json({
+                success: false,
+                message: "Branch not found"
+            });
+        };
+
+        const existingUser = await User.findOne({
+            branchId: id,
+        });
+
+        if (existingUser) {
+            return res.status(409).json({
+                success: false,
+                message: "Cannot delete branch because staff members are assigned to it"
+            });
+        };
+
+        const existingBranchStock = await BranchStock.findOne({
+            branchId: id,
+        });
+
+        if (existingBranchStock) {
+            return res.status(409).json({
+                success: false,
+                message: "Cannot delete branch because stock records are associated with it"
+            });
+        };
+
+        const deletedBranch = await Branch.findByIdAndDelete(
+            id
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Branch deleted successfully",
+            branch: deletedBranch
+        });
+    }
+    catch (error) {
+        console.error("Error deleting branch:", error);
         return res.status(500).json({
             success: false,
             message: "Internal server error"

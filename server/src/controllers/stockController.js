@@ -1,5 +1,7 @@
 import Product from "../models/Product.js";
 import Supplier from "../models/Supplier.js";
+import Branch from "../models/Branch.js";
+import BranchStock from "../models/BranchStock.js";
 import StockTransaction from "../models/StockTransaction.js";
 import mongoose from "mongoose";
 
@@ -7,6 +9,33 @@ export default async function stockIn(req, res) {
     let session;
     try {
         const { productId, supplierId, quantity } = req.body;
+        const branchId = req.user.role === "admin"
+            ? req.body.branchId
+            : req.user.branchId;
+
+        if (!branchId) {
+            return res.status(400).json({
+                success: false,
+                message: "Branch ID is required"
+            });
+        };
+
+        const existingBranch = await Branch.findById(branchId);
+
+        if (existingBranch === null) {
+            return res.status(404).json({
+                success: false,
+                message: "Branch not found"
+            });
+        };
+
+
+        if (!existingBranch.isActive) {
+            return res.status(400).json({
+                success: false,
+                message: "Branch is inactive"
+            });
+        };
 
         if (!productId || !supplierId || !quantity) {
             return res.status(400).json({
@@ -23,6 +52,7 @@ export default async function stockIn(req, res) {
         };
 
         const existingProduct = await Product.findById(productId);
+
 
         if (!existingProduct) {
             return res.status(404).json({
@@ -54,13 +84,35 @@ export default async function stockIn(req, res) {
             });
         };
 
-
         session = await mongoose.startSession();
         session.startTransaction();
-        const previousStock = existingProduct.currentStock;
-        const updatedStock = previousStock + quantity;
-        existingProduct.currentStock = updatedStock;
-        await existingProduct.save({ session });
+
+        const existingBranchStock = await BranchStock.findOne({
+            branchId,
+            productId
+        });
+
+        let previousStock;
+        let updatedStock;
+
+        if (existingBranchStock === null) {
+            await BranchStock.create([{
+                branchId,
+                productId,
+                previousStock,
+                updatedStock,
+                quantity
+            }], {
+                session
+            });
+        } else {
+            const previousStock = existingBranchStock.quantity;
+            const updatedStock = previousStock + quantity;
+            existingBranchStock.quantity = updatedStock;
+            await existingBranchStock.save({ session });
+        }
+
+
         const { id: userId } = req.user;
 
         await StockTransaction.create([{

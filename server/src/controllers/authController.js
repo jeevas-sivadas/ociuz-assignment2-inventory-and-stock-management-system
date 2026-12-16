@@ -1,6 +1,8 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
-import User from "../models/User.js"
+import mongoose from "mongoose";
+import User from "../models/User.js";
+import Branch from "../models/Branch.js";
 
 export default async function registerUser(req, res) {
     try {
@@ -73,13 +75,6 @@ export async function loginUser(req, res) {
             });
         };
 
-        if (!existingEmail.isActive) {
-            return res.status(403).json({
-                success: false,
-                message: "Account is inactive"
-            });
-        };
-
         const isPasswordValid = await bcrypt.compare(password, existingEmail.password);
 
         if (!isPasswordValid) {
@@ -88,6 +83,14 @@ export async function loginUser(req, res) {
                 message: "Invalid email or password"
             });
         };
+
+        if (!existingEmail.isActive) {
+            return res.status(403).json({
+                success: false,
+                message: "Account is inactive"
+            });
+        };
+
         if (existingEmail.approvalStatus !== "approved") {
             return res.status(403).json({
                 success: false,
@@ -95,7 +98,7 @@ export async function loginUser(req, res) {
             });
         };
 
-        const token = jwt.sign({ id: existingEmail._id, role: existingEmail.role },
+        const token = jwt.sign({ id: existingEmail._id, role: existingEmail.role, branchId: existingEmail.branchId },
             process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN });
 
         return res.status(200).json({
@@ -121,7 +124,7 @@ export async function loginUser(req, res) {
 
 export async function getPendingStaff(req, res) {
     try {
-        const pendingStaff = await User.find({ role: "staff", approvalStatus: "pending" });
+        const pendingStaff = await User.find({ role: "staff", approvalStatus: "pending" }).populate("branchId").select("-password");
         return res.status(200).json({
             success: true,
             message: "Pending staff fetched successfully",
@@ -141,6 +144,31 @@ export async function getPendingStaff(req, res) {
 export async function approveStaff(req, res) {
     try {
         const { id } = req.params;
+        const { branchId } = req.body;
+
+        if (!branchId || !mongoose.Types.ObjectId.isValid(branchId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid branch ID is required"
+            });
+        };
+
+        const existingBranch = await Branch.findById(branchId);
+
+        if (existingBranch === null) {
+            return res.status(404).json({
+                success: false,
+                message: "Branch not found"
+            });
+        };
+
+        if (!existingBranch.isActive) {
+            return res.status(400).json({
+                success: false,
+                message: "Cannot assign staff to an inactive branch"
+            });
+        };
+
         const existingStaff = await User.findById(id);
 
         if (!existingStaff) {
@@ -163,6 +191,15 @@ export async function approveStaff(req, res) {
                 message: "Staff account is already approved"
             });
         };
+
+        if (existingStaff.approvalStatus !== "pending") {
+            return res.status(400).json({
+                success: false,
+                message: "Only pending staff accounts can be approved"
+            });
+        };
+
+        existingStaff.branchId = branchId;
 
         existingStaff.approvalStatus = "approved";
         await existingStaff.save();
@@ -226,7 +263,7 @@ export async function rejectStaff(req, res) {
 
 export async function createStaff(req, res) {
     try {
-        const { name, email, password } = req.body;
+        const { name, email, password, branchId } = req.body;
 
         if (!name || !email || !password) {
             return res.status(400).json({
@@ -235,6 +272,29 @@ export async function createStaff(req, res) {
             });
         };
 
+        if (!branchId || !mongoose.Types.ObjectId.isValid(branchId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid branch ID is required"
+            });
+        };
+
+        const existingBranch = await Branch.findById(branchId);
+
+        if (existingBranch === null) {
+            return res.status(404).json({
+                success: false,
+                message: "Branch not found"
+            });
+        };
+
+        if (!existingBranch.isActive) {
+            return res.status(400).json({
+                success: false,
+                message: "Cannot assign staff to an inactive branch"
+            });
+        };
+        const normalizedName = name.trim()
         const normalizedEmail = email.trim().toLowerCase();
         const existingEmail = await User.findOne({
             email: normalizedEmail
@@ -250,7 +310,8 @@ export async function createStaff(req, res) {
         const hashedPassword = await bcrypt.hash(password, 10);
 
         await User.create({
-            name,
+            name: normalizedName,
+            branchId,
             email: normalizedEmail,
             password: hashedPassword,
             role: "staff",
