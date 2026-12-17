@@ -90,33 +90,33 @@ export default async function stockIn(req, res) {
         const existingBranchStock = await BranchStock.findOne({
             branchId,
             productId
-        });
+        }).session(session);
 
         let previousStock;
         let updatedStock;
 
         if (existingBranchStock === null) {
+            previousStock = 0;
+            updatedStock = quantity;
             await BranchStock.create([{
                 branchId,
                 productId,
-                previousStock,
-                updatedStock,
                 quantity
             }], {
                 session
             });
         } else {
-            const previousStock = existingBranchStock.quantity;
-            const updatedStock = previousStock + quantity;
+            previousStock = existingBranchStock.quantity;
+            updatedStock = previousStock + quantity;
             existingBranchStock.quantity = updatedStock;
             await existingBranchStock.save({ session });
         }
-
 
         const { id: userId } = req.user;
 
         await StockTransaction.create([{
             productId,
+            branchId,
             supplierId,
             userId,
             type: "stock_in",
