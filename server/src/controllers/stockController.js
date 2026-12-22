@@ -156,6 +156,16 @@ export async function stockOut(req, res) {
     let session;
     try {
         const { productId, quantity } = req.body;
+        const branchId = req.user.role === "admin"
+            ? req.body.branchId
+            : req.user.branchId;
+
+        if (!branchId) {
+            return res.status(400).json({
+                success: false,
+                message: "Branch ID is required"
+            });
+        };
 
         if (!productId || !quantity) {
             return res.status(400).json({
@@ -186,6 +196,11 @@ export async function stockOut(req, res) {
                 message: "Product is inactive"
             });
         };
+
+        const existingBranchStock = await BranchStock.findOne({
+            branchId,
+            productId
+        });
 
         if (quantity > existingProduct.currentStock) {
             return res.status(400).json({
