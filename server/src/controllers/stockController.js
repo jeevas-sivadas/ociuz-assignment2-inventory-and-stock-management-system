@@ -167,6 +167,22 @@ export async function stockOut(req, res) {
             });
         };
 
+        const existingBranch = await Branch.findById(branchId);
+
+        if (!existingBranch) {
+            return res.status(404).json({
+                success: false,
+                message: "Branch not found"
+            });
+        };
+
+        if (!existingBranch.isActive) {
+            return res.status(400).json({
+                success: false,
+                message: "Branch is inactive"
+            });
+        };
+
         if (!productId || !quantity) {
             return res.status(400).json({
                 success: false,
@@ -197,28 +213,44 @@ export async function stockOut(req, res) {
             });
         };
 
+        session = await mongoose.startSession();
+        session.startTransaction();
+
         const existingBranchStock = await BranchStock.findOne({
             branchId,
             productId
-        });
+        }).session(session);
 
-        if (quantity > existingProduct.currentStock) {
+        if (!existingBranchStock) {
+            await session.abortTransaction();
+            return res.status(404).json({
+                success: false,
+                message: "No stock found for this product in this branch"
+            });
+        };
+
+        console.log("Requested quantity:", quantity);
+        console.log("Available quantity:", existingBranchStock.quantity);
+        console.log("Quantity type:", typeof quantity);
+        console.log("Stock type:", typeof existingBranchStock.quantity);
+
+        if (quantity > existingBranchStock.quantity) {
+            await session.abortTransaction();
             return res.status(400).json({
                 success: false,
                 message: "Insufficient stock"
             });
         };
 
-        session = await mongoose.startSession();
-        session.startTransaction();
-        const previousStock = existingProduct.currentStock;
+        const previousStock = existingBranchStock.quantity;
         const updatedStock = previousStock - quantity;
-        existingProduct.currentStock = updatedStock;
-        await existingProduct.save({ session });
+        existingBranchStock.quantity = updatedStock;
+        await existingBranchStock.save({ session });
         const { id: userId } = req.user;
 
         await StockTransaction.create([{
             productId,
+            branchId,
             userId,
             type: "stock_out",
             quantity,
