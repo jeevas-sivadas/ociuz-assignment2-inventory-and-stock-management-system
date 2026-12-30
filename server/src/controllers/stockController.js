@@ -53,7 +53,6 @@ export default async function stockIn(req, res) {
 
         const existingProduct = await Product.findById(productId);
 
-
         if (!existingProduct) {
             return res.status(404).json({
                 success: false,
@@ -282,6 +281,105 @@ export async function stockOut(req, res) {
         if (session) {
             await session.endSession();
         };
+    };
+};
+
+export async function getStockByBranch(req, res) {
+    try {
+        const { branchId } = req.params;
+        const existingBranch = await Branch.findById(branchId);
+
+        if (!existingBranch) {
+            return res.status(404).json({
+                success: false,
+                message: "Branch not found"
+            });
+        };
+
+        const existingBranchStock = await BranchStock.find({
+            branchId,
+        }).populate("productId");
+
+        if (existingBranchStock.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "No stock found in this branch"
+            });
+        };
+        return res.status(200).json({
+            success: true,
+            message: "Stock retrieved successfully",
+            data: existingBranchStock
+        });
+    }
+    catch (error) {
+        console.error("Error retrieving stocks:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
+
+export async function getAllStocks(req, res) {
+    try {
+        const existingStocks = await BranchStock.find().populate("productId").populate("branchId");
+
+        if (existingStocks.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "No stock records found"
+            });
+        };
+
+        return res.status(200).json({
+            success: true,
+            message: "All stocks retrieved successfully",
+            data: existingStocks
+        });
+    }
+    catch (error) {
+        console.error("Error getting all stocks:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
+
+export async function getStockByProduct(req, res) {
+    try {
+        const { productId } = req.params;
+        const existingProduct = await Product.findById(productId);
+
+        if (!existingProduct) {
+            return res.status(404).json({
+                success: false,
+                message: "Product not found"
+            });
+        };
+
+        const existingProductStock = await BranchStock.find({ productId }).populate("branchId");
+
+        if (existingProductStock.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "No stock found for this product"
+            });
+        };
+
+        return res.status(200).json({
+            success: true,
+            message: "Stock retrieved successfully",
+            data: existingProductStock
+        });
+    }
+    catch (error) {
+        console.error("Error retrieving stock:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
     };
 };
 
