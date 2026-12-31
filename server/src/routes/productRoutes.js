@@ -9,7 +9,7 @@ const productRouter = Router();
 productRouter.post("/", authMiddleware, roleMiddleware, upload.array("images", 5), createProduct);
 productRouter.get("/", authMiddleware, roleMiddleware, getAllProducts);
 productRouter.get("/:id", authMiddleware, roleMiddleware, getProductById);
-productRouter.put("/:id", authMiddleware, roleMiddleware,upload.array("images", 5), updateProduct);
+productRouter.put("/:id", authMiddleware, roleMiddleware, upload.array("images", 5), updateProduct);
 productRouter.delete("/:id", authMiddleware, roleMiddleware, deleteProduct);
 
 export default productRouter;

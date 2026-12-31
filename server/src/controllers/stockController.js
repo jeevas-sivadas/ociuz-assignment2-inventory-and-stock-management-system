@@ -454,7 +454,7 @@ export async function getAllTransactions(req, res) {
         if (endDate) {
             endDateFilter.setHours(23, 59, 59, 999);
         }
-        
+
         const dateFilter = (startDate || endDate) ? {
             transactionDate: {
                 ...(startDate && { $gte: new Date(startDate) }),
@@ -494,11 +494,28 @@ export async function stockAdjustment(req, res) {
     let session;
     try {
         const { productId, quantity, adjustmentDirection, reason } = req.body;
+        const branchId = req.user.role === "admin" ? req.body.branchId : req.user.branchId;
 
-        if (!productId || !quantity || !adjustmentDirection || !reason) {
+        if (!productId || !branchId || !quantity || !adjustmentDirection || !reason) {
             return res.status(400).json({
                 success: false,
                 message: "All fields are required"
+            });
+        };
+
+        const existingBranch = await Branch.findById(branchId);
+
+        if (!existingBranch) {
+            return res.status(404).json({
+                success: false,
+                message: "Branch not found"
+            });
+        };
+
+        if (!existingBranch.isActive) {
+            return res.status(400).json({
+                success: false,
+                message: "Branch is inactive"
             });
         };
 
@@ -532,16 +549,31 @@ export async function stockAdjustment(req, res) {
             });
         };
 
-        if (adjustmentDirection === "decrease" && quantity > existingProduct.currentStock) {
+        session = await mongoose.startSession();
+        session.startTransaction();
+        const existingBranchStock = await BranchStock.findOne({
+            branchId,
+            productId
+        }).session(session);
+
+        if (!existingBranchStock) {
+            await session.abortTransaction();
+            return res.status(404).json({
+                success: false,
+                message: "No stock found in this branch"
+            });
+        };
+
+        if (adjustmentDirection === "decrease" && quantity > existingBranchStock.quantity) {
+            await session.abortTransaction();
             return res.status(400).json({
                 success: false,
                 message: "Insufficient stock for adjustment"
             });
         };
 
-        session = await mongoose.startSession();
-        session.startTransaction();
-        const previousStock = existingProduct.currentStock;
+
+        const previousStock = existingBranchStock.quantity;
         let updatedStock;
 
         if (adjustmentDirection === "decrease") {
@@ -550,13 +582,15 @@ export async function stockAdjustment(req, res) {
         else {
             updatedStock = previousStock + quantity;
         };
+
         const { id: userId } = req.user;
-        existingProduct.currentStock = updatedStock;
-        await existingProduct.save({ session });
+        existingBranchStock.quantity = updatedStock;
+        await existingBranchStock.save({ session });
 
         await StockTransaction.create([{
             productId,
             userId,
+            branchId,
             type: "adjustment",
             quantity,
             previousStock,
@@ -592,3 +626,245 @@ export async function stockAdjustment(req, res) {
     };
 };
 
+export async function stockTransfer(req, res) {
+    let session;
+
+    try {
+        const { productId, fromBranchId, toBranchId, quantity } = req.body;
+
+        if (
+            !productId ||
+            !fromBranchId ||
+            quantity === undefined ||
+            quantity === null ||
+            !toBranchId
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "All fields are required"
+            });
+        };
+
+        if (
+            !mongoose.Types.ObjectId.isValid(productId) ||
+            !mongoose.Types.ObjectId.isValid(fromBranchId) ||
+            !mongoose.Types.ObjectId.isValid(toBranchId)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid product or branch ID"
+            });
+        };
+
+        if (
+            req.user.role !== "admin" &&
+            fromBranchId !== req.user.branchId?.toString()
+        ) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot transfer stock from another branch"
+            });
+        };
+
+        if (!Number.isFinite(quantity) || quantity <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Quantity must be a positive number"
+            });
+        };
+
+        if (fromBranchId === toBranchId) {
+            return res.status(400).json({
+                success: false,
+                message: "Source and destination branches cannot be the same"
+            });
+        };
+
+        const existingFromBranch = await Branch.findById(fromBranchId);
+
+        if (!existingFromBranch) {
+            return res.status(404).json({
+                success: false,
+                message: "Source branch not found"
+            });
+        };
+
+        if (!existingFromBranch.isActive) {
+            return res.status(400).json({
+                success: false,
+                message: "Source branch is inactive"
+            });
+        };
+
+        const existingToBranch = await Branch.findById(toBranchId);
+
+        if (!existingToBranch) {
+            return res.status(404).json({
+                success: false,
+                message: "Destination branch not found"
+            });
+        };
+
+        if (!existingToBranch.isActive) {
+            return res.status(400).json({
+                success: false,
+                message: "Destination branch is inactive"
+            });
+        };
+
+        const existingProduct = await Product.findById(productId);
+
+        if (!existingProduct) {
+            return res.status(404).json({
+                success: false,
+                message: "Product not found"
+            });
+        };
+
+        if (!existingProduct.isActive) {
+            return res.status(400).json({
+                success: false,
+                message: "Product is inactive"
+            });
+        };
+
+        session = await mongoose.startSession();
+        session.startTransaction();
+        const existingFromBranchStock = await BranchStock.findOne({
+            branchId: fromBranchId,
+            productId
+        }).session(session);
+
+        if (!existingFromBranchStock) {
+            await session.abortTransaction();
+            return res.status(404).json({
+                success: false,
+                message: "No stock found in source branch"
+            });
+        };
+
+        if (quantity > existingFromBranchStock.quantity) {
+            await session.abortTransaction();
+            return res.status(400).json({
+                success: false,
+                message: "Insufficient stock in source branch"
+            });
+        };
+
+        const existingToBranchStock = await BranchStock.findOne({
+            branchId: toBranchId,
+            productId
+        }).session(session);
+
+        const previousDestinationStock = existingToBranchStock?.quantity ?? 0;
+        const updatedDestinationStock = previousDestinationStock + quantity;
+
+        const updatedFromBranchStock = await BranchStock.findOneAndUpdate(
+            {
+                branchId: fromBranchId,
+                productId,
+                quantity: { $gte: quantity }
+            },
+            {
+                $inc: { quantity: -quantity }
+            },
+            {
+                new: true,
+                session
+            }
+        );
+
+        if (!updatedFromBranchStock) {
+            throw new Error("Insufficient stock or source stock changed");
+        }
+        const updatedSourceStock = updatedFromBranchStock.quantity;
+        const previousSourceStock = updatedSourceStock + quantity;
+
+
+        if (existingToBranchStock) {
+            await BranchStock.findOneAndUpdate(
+                {
+                    branchId: toBranchId,
+                    productId
+                },
+                {
+                    $inc: { quantity }
+                },
+                {
+                    session
+                }
+            );
+        }
+        else {
+            await BranchStock.create([{
+                branchId: toBranchId,
+                productId,
+                quantity: updatedDestinationStock
+            }], { session });
+        }
+
+        const transferId = new mongoose.Types.ObjectId();
+        const { id: userId } = req.user;
+
+        await StockTransaction.create([{
+            productId,
+            userId,
+            branchId: fromBranchId,
+            fromBranchId,
+            toBranchId,
+            transferId,
+            type: "stock_transfer",
+            quantity,
+            previousStock: previousSourceStock,
+            updatedStock: updatedSourceStock
+        }],
+            { session }
+        );
+
+        await StockTransaction.create([{
+            productId,
+            userId,
+            branchId: toBranchId,
+            fromBranchId,
+            toBranchId,
+            transferId,
+            type: "stock_transfer",
+            quantity,
+            previousStock: previousDestinationStock,
+            updatedStock: updatedDestinationStock
+        }],
+            { session }
+        );
+
+        await session.commitTransaction();
+
+        return res.status(201).json({
+            success: true,
+            message: "Stock transferred successfully"
+        });
+    }
+    catch (error) {
+        if (session && session.inTransaction()) {
+            await session.abortTransaction();
+        }
+
+        console.error("Error transferring stock:", error);
+
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "Duplicate stock record detected"
+            });
+        }
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+    finally {
+        if (session) {
+            await session.endSession();
+        }
+    }
+};

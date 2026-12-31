@@ -1,7 +1,7 @@
 import { Router } from "express";
 import authMiddleware from "../middlewares/authMiddleware.js";
 import roleMiddleware from "../middlewares/roleMiddleware.js";
-import stockIn, { stockOut, getStockByBranch, getAllStocks, getStockByProduct, getTotalStockByProduct, getLowStock, getAllTransactions, stockAdjustment,  } from "../controllers/stockController.js";
+import stockIn, { stockOut, getStockByBranch, getAllStocks, getStockByProduct, getTotalStockByProduct, getLowStock, getAllTransactions, stockAdjustment, stockTransfer } from "../controllers/stockController.js";
 
 
 const stockRouter = Router();
@@ -15,6 +15,6 @@ stockRouter.get("/total-stock-by-product/:productId", authMiddleware, getTotalSt
 stockRouter.get("/low-stock", authMiddleware, getLowStock);
 stockRouter.get("/stock-transactions", authMiddleware, getAllTransactions);
 stockRouter.patch("/stock-adjustment", authMiddleware, roleMiddleware, stockAdjustment);
-
+stockRouter.post("/stock-transfer", authMiddleware, stockTransfer);
 
 export default stockRouter;

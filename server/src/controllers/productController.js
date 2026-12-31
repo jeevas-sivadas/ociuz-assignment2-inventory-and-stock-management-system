@@ -1,18 +1,33 @@
+import mongoose from "mongoose";
 import Category from "../models/Category.js";
 import Subcategory from "../models/Subcategory.js";
 import Product from "../models/Product.js";
+import BranchStock from "../models/BranchStock.js";
+import Branch from "../models/Branch.js";
 import StockTransaction from "../models/StockTransaction.js";
 
 export default async function createProduct(req, res) {
     try {
         const { name, sku, description, price, categoryId, subcategoryId, minimumStockLevel } = req.body;
-        const cleanCategoryId = categoryId?.trim();
-        const cleanSubcategoryId = subcategoryId?.trim();
+        const cleanCategoryId = typeof categoryId === "string"
+            ? categoryId.trim()
+            : "";
+
+        const cleanSubcategoryId = typeof subcategoryId === "string"
+            ? subcategoryId.trim()
+            : "";
 
         if (!name || !sku || !price || !categoryId) {
             return res.status(400).json({
                 success: false,
                 message: "Product name, SKU, price & category are required"
+            });
+        };
+
+        if (!Number.isFinite(Number(price)) || Number(price) < 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Price must be a valid non-negative number"
             });
         };
 
@@ -67,6 +82,17 @@ export default async function createProduct(req, res) {
             });
         };
 
+        console.log("categoryId:", categoryId);
+        console.log("categoryId type:", typeof categoryId);
+        console.log("cleanCategoryId:", cleanCategoryId);
+
+        if (!mongoose.Types.ObjectId.isValid(cleanCategoryId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid category ID"
+            });
+        };
+
         const existingCategory = await Category.findById(cleanCategoryId);
 
         if (!existingCategory) {
@@ -109,7 +135,7 @@ export default async function createProduct(req, res) {
             images,
             price,
             categoryId: cleanCategoryId,
-            subcategoryId: cleanSubcategoryId,
+            subcategoryId: cleanSubcategoryId || undefined,
             minimumStockLevel,
             sku: normalizedSku,
             description
@@ -147,8 +173,17 @@ export async function getAllProducts(req, res) {
         };
 
         if (lowStock === "true") {
-            filter.$expr = {
-                $lte: ["$currentStock", "$minimumStockLevel"]
+            const activeBranches = await Branch.find({ isActive: true }).select("_id");
+
+            const lowStockRecords = await BranchStock.find({
+                branchId: { $in: activeBranches.map(branch => branch._id) },
+                $expr: {
+                    $lte: ["$quantity", "$minimumStockLevel"]
+                }
+            }).select("productId");
+
+            filter._id = {
+                $in: lowStockRecords.map(stock => stock.productId)
             };
         };
 
@@ -189,6 +224,14 @@ export async function getAllProducts(req, res) {
 export async function getProductById(req, res) {
     try {
         const { id } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid product ID"
+            });
+        };
+
         const product = await Product.findById(id).populate("categoryId").populate("subcategoryId");
 
         if (!product) {
@@ -216,6 +259,14 @@ export async function getProductById(req, res) {
 export async function updateProduct(req, res) {
     try {
         const { id } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid product ID"
+            });
+        };
+
         const { name, sku, description, price, categoryId, subcategoryId, minimumStockLevel, existingImages: existingImagesInput } = req.body;
         const existingProduct = await Product.findById(id);
 
@@ -484,6 +535,14 @@ export async function updateProduct(req, res) {
 export async function deleteProduct(req, res) {
     try {
         const { id } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid product ID"
+            });
+        };
+
         const existingProduct = await Product.findById(id);
 
         if (!existingProduct) {
