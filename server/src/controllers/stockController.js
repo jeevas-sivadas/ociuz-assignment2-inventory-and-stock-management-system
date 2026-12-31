@@ -383,6 +383,113 @@ export async function getStockByProduct(req, res) {
     };
 };
 
+export async function getTotalStockByProduct(req, res) {
+    try {
+        const { productId } = req.params;
+        const existingProduct = await Product.findById(productId);
+
+        if (!existingProduct) {
+            return res.status(404).json({
+                success: false,
+                message: "Product not found"
+            });
+        };
+
+        const existingProductStock = await BranchStock.find({ productId });
+        const totalStock = existingProductStock.reduce((total, stock) => {
+            return total + stock.quantity;
+        }, 0);
+
+        return res.status(200).json({
+            success: true,
+            message: "Total stock retrieved successfully",
+            productId,
+            totalStock
+        });
+    }
+    catch (error) {
+        console.error("Error retrieving total stock:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
+
+export async function getLowStock(req, res) {
+    try {
+        const allStocks = await BranchStock.find().populate("productId").populate("branchId");
+        const lowStocks = allStocks.filter((stock) => {
+            return stock.quantity <= stock.minimumStockLevel;
+        });
+
+        if (lowStocks.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "No low-stock records found"
+            });
+        };
+
+        return res.status(200).json({
+            success: true,
+            message: "Low-stock records retrieved successfully",
+            data: lowStocks
+        });
+
+    }
+    catch (error) {
+        console.error("Error retrieving low stock:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
+
+export async function getAllTransactions(req, res) {
+    try {
+        const { type, productId, branchId, startDate, endDate } = req.query;
+        const endDateFilter = endDate ? new Date(endDate) : null;
+
+        if (endDate) {
+            endDateFilter.setHours(23, 59, 59, 999);
+        }
+        
+        const dateFilter = (startDate || endDate) ? {
+            transactionDate: {
+                ...(startDate && { $gte: new Date(startDate) }),
+                ...(endDate && { $lte: endDateFilter })
+            }
+        } : {};
+        const transactions = await StockTransaction.find({
+            ...(type && { type }),
+            ...(productId && { productId }),
+            ...(branchId && { branchId }),
+            ...dateFilter
+        }).populate("productId").populate("userId").populate("supplierId").populate("branchId");
+
+        if (transactions.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "No transaction records found"
+            });
+        };
+
+        return res.status(200).json({
+            success: true,
+            message: "Transactions retrieved successfully",
+            data: transactions
+        });
+    }
+    catch (error) {
+        console.error("Error retrieving transactions:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    };
+};
+
 export async function stockAdjustment(req, res) {
     let session;
     try {
@@ -485,23 +592,3 @@ export async function stockAdjustment(req, res) {
     };
 };
 
-export async function getAllTransactions(req, res) {
-    try {
-        const allTransactions = await StockTransaction.find()
-            .populate("productId")
-            .populate("userId")
-            .populate("supplierId");
-        return res.status(200).json({
-            success: true,
-            message: "Transactions fetched successfully",
-            transactions: allTransactions
-        });
-    }
-    catch (error) {
-        console.error("Error fetching transactions:", error);
-        return res.status(500).json({
-            success: false,
-            message: "Internal server error"
-        });
-    };
-};
