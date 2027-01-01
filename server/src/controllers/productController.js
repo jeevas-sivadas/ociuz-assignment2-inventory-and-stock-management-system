@@ -17,7 +17,7 @@ export default async function createProduct(req, res) {
             ? subcategoryId.trim()
             : "";
 
-        if (!name || !sku || !price || !categoryId) {
+     if (!name || !sku || price === undefined || price === "" || !categoryId) {
             return res.status(400).json({
                 success: false,
                 message: "Product name, SKU, price & category are required"
@@ -31,12 +31,23 @@ export default async function createProduct(req, res) {
             });
         };
 
+        if (
+            minimumStockLevel !== undefined &&
+            minimumStockLevel !== "" &&
+            (!Number.isFinite(Number(minimumStockLevel)) || Number(minimumStockLevel) < 0)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Minimum stock level must be a valid non-negative number"
+            });
+        };
+
         const uploadedImages = req.files || [];
         let imageUrls = [];
 
         try {
-            imageUrls = req.body.imageUrls
-                ? JSON.parse(req.body.imageUrls)
+            imageUrls = req.body?.imageUrls
+                ? JSON.parse(req.body?.imageUrls)
                 : [];
         }
         catch (error) {
@@ -81,10 +92,6 @@ export default async function createProduct(req, res) {
                 message: "Maximum 5 images are allowed per product"
             });
         };
-
-        console.log("categoryId:", categoryId);
-        console.log("categoryId type:", typeof categoryId);
-        console.log("cleanCategoryId:", cleanCategoryId);
 
         if (!mongoose.Types.ObjectId.isValid(cleanCategoryId)) {
             return res.status(400).json({
@@ -267,7 +274,7 @@ export async function updateProduct(req, res) {
             });
         };
 
-        const { name, sku, description, price, categoryId, subcategoryId, minimumStockLevel, existingImages: existingImagesInput } = req.body;
+        const { name, sku, description, price, categoryId, subcategoryId, minimumStockLevel, existingImages: existingImagesInput } = req.body || {};
         const existingProduct = await Product.findById(id);
 
         if (!existingProduct) {
@@ -331,9 +338,9 @@ export async function updateProduct(req, res) {
         let imageUrls = [];
 
         try {
-            imageUrls = typeof req.body.imageUrls === "string"
-                ? JSON.parse(req.body.imageUrls)
-                : req.body.imageUrls ?? [];
+            imageUrls = typeof req.body?.imageUrls === "string"
+                ? JSON.parse(req.body?.imageUrls)
+                : req.body?.imageUrls ?? [];
         }
         catch (error) {
             return res.status(400).json({
@@ -375,7 +382,7 @@ export async function updateProduct(req, res) {
 
         const updateData = {};
 
-        if (existingImagesInput !== undefined || uploadedImages.length > 0 || req.body.imageUrls !== undefined) {
+        if (existingImagesInput !== undefined || uploadedImages.length > 0 || req.body?.imageUrls !== undefined) {
             updateData.images = images;
         };
 
@@ -422,20 +429,39 @@ export async function updateProduct(req, res) {
         };
 
         if (categoryId !== undefined) {
+
+            if (!mongoose.Types.ObjectId.isValid(categoryId)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid category ID"
+                });
+            };
+
             const existingCategory = await Category.findById(categoryId);
+
             if (!existingCategory) {
                 return res.status(404).json({
                     success: false,
                     message: "Category not found"
                 });
             };
+
             updateData.categoryId = categoryId;
         };
 
         const targetCategoryId = categoryId ?? existingProduct.categoryId;
 
         if (subcategoryId !== undefined) {
+
+            if (!mongoose.Types.ObjectId.isValid(subcategoryId)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid subcategory ID"
+                });
+            };
+
             const existingSubCategory = await Subcategory.findById(subcategoryId);
+
             if (!existingSubCategory) {
                 return res.status(404).json({
                     success: false,
@@ -449,6 +475,7 @@ export async function updateProduct(req, res) {
                     message: "Subcategory does not belong to the selected category"
                 });
             };
+
             updateData.subcategoryId = subcategoryId;
         };
 
@@ -556,7 +583,11 @@ export async function deleteProduct(req, res) {
             productId: id
         });
 
-        if (existingTransaction) {
+        const existingBranchStock = await BranchStock.findOne({
+            productId: id
+        });
+
+        if (existingTransaction || existingBranchStock) {
             existingProduct.isActive = false;
             await existingProduct.save();
             return res.status(200).json({

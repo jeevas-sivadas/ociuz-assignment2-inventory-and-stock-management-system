@@ -144,6 +144,14 @@ export async function getPendingStaff(req, res) {
 export async function approveStaff(req, res) {
     try {
         const { id } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid staff ID"
+            });
+        };
+
         const { branchId } = req.body;
 
         if (!branchId || !mongoose.Types.ObjectId.isValid(branchId)) {
@@ -221,6 +229,14 @@ export async function approveStaff(req, res) {
 export async function rejectStaff(req, res) {
     try {
         const { id } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid staff ID"
+            });
+        };
+
         const existingStaff = await User.findById(id);
 
         if (!existingStaff) {
@@ -265,10 +281,14 @@ export async function createStaff(req, res) {
     try {
         const { name, email, password, branchId } = req.body;
 
-        if (!name || !email || !password) {
+        if (
+            typeof name !== "string" || !name.trim() ||
+            typeof email !== "string" || !email.trim() ||
+            typeof password !== "string" || !password
+        ) {
             return res.status(400).json({
                 success: false,
-                message: "All fields are required"
+                message: "Name, email and password are required"
             });
         };
 
